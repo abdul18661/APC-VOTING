@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Results - APC Student Council 2026</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Poppins:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Poppins', 'Inter', sans-serif;
+            background: #08081a;
+            color: #fff;
+            min-height: 100vh;
+            text-rendering: optimizeLegibility;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            line-height: 1.7;
+        }
+        .bg-animation {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            overflow: hidden; z-index: 0;
+        }
+        .bg-animation .orb {
+            position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.18;
+            animation: orbFloat 25s infinite ease-in-out;
+        }
+        @keyframes orbFloat {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(80px, -60px) scale(1.1); }
+            66% { transform: translate(-40px, 40px) scale(0.95); }
+        }
+        .bg-animation .orb:nth-child(1) { width: 500px; height: 500px; background: #6c2bd9; top: -200px; left: -200px; animation-delay: 0s; }
+        .bg-animation .orb:nth-child(2) { width: 400px; height: 400px; background: #00d4ff; bottom: -150px; right: -150px; animation-delay: -8s; }
+        .container { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 30px; }
+
+        .top-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 20px 30px;
+            background: rgba(255,255,255,0.03);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 20px;
+            margin-bottom: 30px;
+            transform: perspective(1200px) rotateX(1deg);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+        }
+        .top-bar h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.5em;
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            text-shadow: 0 0 40px rgba(108,43,217,0.3);
+        }
+        .top-bar h1 span { background: linear-gradient(135deg, #6c2bd9, #00d4ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .top-bar a {
+            padding: 10px 20px;
+            border-radius: 12px;
+            text-decoration: none;
+            font-size: 0.85em;
+            font-weight: 500;
+            background: rgba(255,255,255,0.05);
+            color: rgba(255,255,255,0.6);
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.3s;
+            letter-spacing: 0.5px;
+        }
+        .top-bar a:hover { background: rgba(255,255,255,0.1); color: #fff; transform: translateY(-2px); }
+
+        .results-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 25px; margin-bottom: 40px; }
+        .result-card {
+            background: rgba(255,255,255,0.03);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 22px;
+            padding: 28px;
+            transform: perspective(800px) rotateX(1deg);
+            transition: all 0.4s;
+        }
+        .result-card:hover { transform: perspective(800px) rotateX(0deg) translateY(-3px); }
+        .result-card h2 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.3em;
+            font-weight: 700;
+            margin-bottom: 22px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            letter-spacing: 0.5px;
+        }
+        .result-card .bar-wrap { margin-bottom: 18px; }
+        .result-card .bar-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9em;
+            margin-bottom: 8px;
+        }
+        .result-card .bar-label .name { font-weight: 500; font-family: 'Space Grotesk', sans-serif; }
+        .result-card .bar-label .votes { color: rgba(255,255,255,0.35); font-family: 'Space Grotesk', sans-serif; font-size: 0.85em; }
+        .result-card .bar {
+            height: 12px;
+            background: rgba(255,255,255,0.04);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .result-card .bar .fill { height: 100%; border-radius: 6px; transition: width 1.5s ease; }
+        .result-card .bar .fill.purple { background: linear-gradient(90deg, #6c2bd9, #a855f7); box-shadow: 0 0 15px rgba(108,43,217,0.3); }
+        .result-card .bar .fill.blue { background: linear-gradient(90deg, #1d4ed8, #00d4ff); box-shadow: 0 0 15px rgba(0,212,255,0.3); }
+        .result-card .bar .fill.pink { background: linear-gradient(90deg, #db2777, #ff2d95); box-shadow: 0 0 15px rgba(255,45,149,0.3); }
+
+        .all-votes-section {
+            background: rgba(255,255,255,0.02);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 22px;
+            padding: 28px;
+            backdrop-filter: blur(10px);
+            transform: perspective(1000px) rotateX(1deg);
+        }
+        .all-votes-section h2 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.3em;
+            font-weight: 700;
+            margin-bottom: 22px;
+            letter-spacing: 0.5px;
+        }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+        th {
+            text-align: left;
+            padding: 14px 18px;
+            font-family: 'Space Grotesk', sans-serif;
+            color: rgba(255,255,255,0.35);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            font-size: 0.7em;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        td {
+            padding: 14px 18px;
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+        }
+        tr:hover td { background: rgba(255,255,255,0.02); }
+        .vpn-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.7em;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        .vpn-badge.yes { background: rgba(234,179,8,0.12); color: #eab308; border: 1px solid rgba(234,179,8,0.25); }
+        .vpn-badge.no { background: rgba(34,197,94,0.08); color: #22c55e; border: 1px solid rgba(34,197,94,0.2); }
+
+        .btn-delete-selected {
+            padding: 10px 24px;
+            background: rgba(239,68,68,0.12);
+            border: 1px solid rgba(239,68,68,0.25);
+            border-radius: 12px;
+            color: #ef4444;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            letter-spacing: 0.5px;
+        }
+        .btn-delete-selected:hover {
+            background: rgba(239,68,68,0.2);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(239,68,68,0.2);
+        }
+
+        @media (max-width: 768px) {
+            .top-bar { flex-direction: column; gap: 15px; text-align: center; }
+            .results-grid { grid-template-columns: 1fr; }
+            .all-votes-section { padding: 16px; }
+            td, th { padding: 10px 10px; font-size: 0.75em; }
+            .btn-delete-selected { width: 100%; text-align: center; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-animation">
+        <div class="orb"></div>
+        <div class="orb"></div>
+    </div>
+
+    <div class="container">
+        <div class="top-bar">
+            <h1>Election <span>Results</span></h1>
+            <a href="{{ url_for('admin_dashboard') }}">&larr; Back to Dashboard</a>
+        </div>
+
+        <div class="results-grid">
+            <div class="result-card">
+                <h2>&#9813; House Captains</h2>
+                {% set cat = results.get('house_captain', []) %}
+                {% set total = cat|sum(attribute='vote_count') if cat else 0 %}
+                {% for row in cat %}
+                <div class="bar-wrap">
+                    <div class="bar-label">
+                        <span class="name">{{ row.name }}{% if row.house %} <span style="color:rgba(255,255,255,0.3);font-size:0.8em;">({{ row.house }})</span>{% endif %}</span>
+                        <span class="votes">{{ row.vote_count }} vote{% if row.vote_count != 1 %}s{% endif %}</span>
+                    </div>
+                    <div class="bar">
+                        <div class="fill purple" style="width: {{ (row.vote_count / total * 100) if total > 0 else 0 }}%"></div>
+                    </div>
+                </div>
+                {% else %}
+                <p style="color:rgba(255,255,255,0.3);">No votes yet</p>
+                {% endfor %}
+            </div>
+
+            <div class="result-card">
+                <h2>&#9818; Head Boy</h2>
+                {% set cat = results.get('head_boy', []) %}
+                {% set total = cat|sum(attribute='vote_count') if cat else 0 %}
+                {% for row in cat %}
+                <div class="bar-wrap">
+                    <div class="bar-label">
+                        <span class="name">{{ row.name }}</span>
+                        <span class="votes">{{ row.vote_count }} vote{% if row.vote_count != 1 %}s{% endif %}</span>
+                    </div>
+                    <div class="bar">
+                        <div class="fill blue" style="width: {{ (row.vote_count / total * 100) if total > 0 else 0 }}%"></div>
+                    </div>
+                </div>
+                {% else %}
+                <p style="color:rgba(255,255,255,0.3);">No votes yet</p>
+                {% endfor %}
+            </div>
+
+            <div class="result-card">
+                <h2>&#9819; Deputy Head Boy</h2>
+                {% set cat = results.get('deputy_head_boy', []) %}
+                {% set total = cat|sum(attribute='vote_count') if cat else 0 %}
+                {% for row in cat %}
+                <div class="bar-wrap">
+                    <div class="bar-label">
+                        <span class="name">{{ row.name }}</span>
+                        <span class="votes">{{ row.vote_count }} vote{% if row.vote_count != 1 %}s{% endif %}</span>
+                    </div>
+                    <div class="bar">
+                        <div class="fill pink" style="width: {{ (row.vote_count / total * 100) if total > 0 else 0 }}%"></div>
+                    </div>
+                </div>
+                {% else %}
+                <p style="color:rgba(255,255,255,0.3);">No votes yet</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="all-votes-section">
+            <h2>&#128203; All Votes Log</h2>
+            <form method="POST" action="{{ url_for('delete_votes') }}" id="deleteVotesForm">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;flex-wrap:wrap;gap:10px;">
+                    <label style="font-size:0.8em;color:rgba(255,255,255,0.4);display:flex;align-items:center;gap:8px;cursor:pointer;">
+                        <input type="checkbox" id="selectAll" style="accent-color:#7c3aed;width:16px;height:16px;">
+                        Select All
+                    </label>
+                    <button type="submit" class="btn-delete-selected" onclick="return confirm('Delete selected votes?')">Delete Selected</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="width:40px;"></th>
+                                <th>Voter</th>
+                                <th>Class</th>
+                                <th>Category</th>
+                                <th>Candidate</th>
+                                <th>IP</th>
+                                <th>VPN</th>
+                                <th>Time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in all_votes %}
+                            <tr>
+                                <td><input type="checkbox" name="vote_ids" value="{{ v.id }}" class="vote-check" style="accent-color:#7c3aed;width:16px;height:16px;"></td>
+                                <td>{{ v.voter_name }}</td>
+                                <td>{{ v.voter_class }}</td>
+                                <td>{{ v.category.replace('_', ' ').title() }}</td>
+                                <td>{{ v.candidate_name }}{% if v.candidate_house %} ({{ v.candidate_house }}){% endif %}</td>
+                                <td style="font-family:monospace;font-size:0.85em;">{{ v.voter_ip }}</td>
+                                <td>
+                                    {% if v.is_vpn %}
+                                    <span class="vpn-badge yes">VPN &#9888;</span>
+                                    {% else %}
+                                    <span class="vpn-badge no">No</span>
+                                    {% endif %}
+                                </td>
+                                <td style="font-size:0.85em;color:rgba(255,255,255,0.4);">{{ v.created_at }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('selectAll').addEventListener('change', function() {
+            document.querySelectorAll('.vote-check').forEach(cb => cb.checked = this.checked);
+        });
+    </script>
+</body>
+</html>

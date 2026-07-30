@@ -1,0 +1,409 @@
+import os
+import re
+import hashlib
+import sqlite3
+import requests
+import secrets
+from functools import wraps
+from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_from_directory
+from werkzeug.utils import secure_filename
+from werkzeug.security import generate_password_hash, check_password_hash
+from datetime import timedelta
+
+app = Flask(__name__)
+SECRET_KEY = os.environ.get('SECRET_KEY')
+if not SECRET_KEY:
+    key_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.secret_key')
+    if os.path.exists(key_path):
+        with open(key_path, 'r') as f:
+            SECRET_KEY = f.read().strip()
+    else:
+        SECRET_KEY = secrets.token_hex(32)
+        with open(key_path, 'w') as f:
+            f.write(SECRET_KEY)
+app.secret_key = SECRET_KEY
+
+app.config['UPLOAD_FOLDER'] = 'static/uploads'
+app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=1)
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
+DATABASE = 'voting.db'
+
+RATE_LIMIT_STORE = {}
+
+def sanitise_input(text):
+    if not text:
+        return ''
+    text = str(text).strip()
+    text = re.sub(r'[<>\'";]', '', text)
+    return text[:100]
+
+def rate_limit(ip, limit=3, window=60):
+    now = __import__('time').time()
+    if ip in RATE_LIMIT_STORE:
+        RATE_LIMIT_STORE[ip] = [t for t in RATE_LIMIT_STORE[ip] if now - t < window]
+        if len(RATE_LIMIT_STORE[ip]) >= limit:
+            return True
+        RATE_LIMIT_STORE[ip].append(now)
+    else:
+        RATE_LIMIT_STORE[ip] = [now]
+    return False
+
+def get_db():
+    conn = sqlite3.connect(DATABASE)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    conn = get_db()
+    c = conn.cursor()
+    c.executescript('''
+        CREATE TABLE IF NOT EXISTS candidates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL,
+            name TEXT NOT NULL,
+            image TEXT,
+            house TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS votes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL,
+            candidate_id INTEGER NOT NULL,
+            voter_name TEXT NOT NULL,
+            voter_class TEXT NOT NULL,
+            voter_ip TEXT NOT NULL,
+            is_vpn INTEGER DEFAULT 0,
+            vpn_info TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS voter_ips (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            voter_ip TEXT NOT NULL UNIQUE,
+            voter_name TEXT NOT NULL,
+            voter_class TEXT NOT NULL,
+            voted_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+    ''')
+    if not conn.execute('SELECT key FROM settings WHERE key="admin_username"').fetchone():
+        c.execute('INSERT INTO settings (key, value) VALUES ("admin_username", "admin")')
+        c.execute('INSERT INTO settings (key, value) VALUES ("admin_password", ?)',
+                  (generate_password_hash('apc2026admin'),))
+    conn.commit()
+    conn.close()
+
+init_db()
+
+def get_admin_creds():
+    conn = get_db()
+    username = conn.execute('SELECT value FROM settings WHERE key="admin_username"').fetchone()
+    password = conn.execute('SELECT value FROM settings WHERE key="admin_password"').fetchone()
+    conn.close()
+    return (username['value'] if username else 'admin',
+            password['value'] if password else generate_password_hash('apc2026admin'))
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not session.get('admin_logged_in'):
+            return redirect(url_for('admin_login'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def get_client_ip():
+    if request.headers.get('X-Forwarded-For'):
+        return request.headers.get('X-Forwarded-For').split(',')[0].strip()
+    return request.remote_addr
+
+def check_vpn(ip):
+    try:
+        resp = requests.get(f'http://ip-api.com/json/{ip}?fields=status,proxy,hosting,query,isp,org,country,regionName,city', timeout=5)
+        data = resp.json()
+        if data.get('status') == 'success':
+            is_vpn = data.get('proxy', False) or data.get('hosting', False)
+            return is_vpn, data
+        return False, None
+    except:
+        return False, None
+
+def add_security_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['X-XSS-Protection'] = '1; mode=block'
+    response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate'
+    return response
+
+@app.after_request
+def apply_headers(response):
+    return add_security_headers(response)
+
+@app.route('/')
+def index():
+    conn = get_db()
+    house_captains = conn.execute('SELECT * FROM candidates WHERE category="house_captain" ORDER BY name').fetchall()
+    head_boys = conn.execute('SELECT * FROM candidates WHERE category="head_boy" ORDER BY name').fetchall()
+    deputy_head_boys = conn.execute('SELECT * FROM candidates WHERE category="deputy_head_boy" ORDER BY name').fetchall()
+
+    houses_order = ['Unity', 'Faith', 'Discipline', 'Tolerance']
+    house_groups = {}
+    for h in houses_order:
+        house_groups[h] = [c for c in house_captains if c['house'] == h]
+    uncategorised = [c for c in house_captains if c['house'] not in houses_order]
+
+    conn.close()
+    return render_template('index.html',
+                         house_captains=house_captains,
+                         house_groups=house_groups,
+                         houses_order=houses_order,
+                         uncategorised=uncategorised,
+                         head_boys=head_boys,
+                         deputy_head_boys=deputy_head_boys)
+
+@app.route('/vote', methods=['POST'])
+def vote():
+    client_ip = get_client_ip()
+
+    if rate_limit(client_ip, limit=5, window=30):
+        return jsonify({'success': False, 'error': 'Too many attempts. Please wait.'}), 429
+
+    voter_name = sanitise_input(request.form.get('voter_name', ''))
+    voter_class = sanitise_input(request.form.get('voter_class', ''))
+    house_vote = request.form.get('house_vote', '')
+    head_vote = request.form.get('head_vote', '')
+    deputy_vote = request.form.get('deputy_vote', '')
+
+    if not voter_name or not voter_class:
+        return jsonify({'success': False, 'error': 'Name and Class are required'}), 400
+    if not house_vote or not head_vote or not deputy_vote:
+        return jsonify({'success': False, 'error': 'You must vote in all 3 categories'}), 400
+
+    for vid in [house_vote, head_vote, deputy_vote]:
+        if not vid.isdigit():
+            return jsonify({'success': False, 'error': 'Invalid vote data'}), 400
+
+    conn = get_db()
+    existing = conn.execute('SELECT id FROM voter_ips WHERE voter_ip=?', (client_ip,)).fetchone()
+    if existing:
+        conn.close()
+        return jsonify({'success': False, 'error': 'This IP has already voted. Only one vote per IP is allowed.'}), 403
+
+    is_vpn, vpn_data = check_vpn(client_ip)
+    vpn_info_str = ''
+    if vpn_data:
+        vpn_info_str = f"ISP: {vpn_data.get('isp','')}, Org: {vpn_data.get('org','')}, Location: {vpn_data.get('country','')}, {vpn_data.get('regionName','')}, {vpn_data.get('city','')}"
+
+    try:
+        c = conn.cursor()
+
+        c.execute('INSERT INTO votes (category, candidate_id, voter_name, voter_class, voter_ip, is_vpn, vpn_info) VALUES (?,?,?,?,?,?,?)',
+                  ('house_captain', house_vote, voter_name, voter_class, client_ip, 1 if is_vpn else 0, vpn_info_str))
+        c.execute('INSERT INTO votes (category, candidate_id, voter_name, voter_class, voter_ip, is_vpn, vpn_info) VALUES (?,?,?,?,?,?,?)',
+                  ('head_boy', head_vote, voter_name, voter_class, client_ip, 1 if is_vpn else 0, vpn_info_str))
+        c.execute('INSERT INTO votes (category, candidate_id, voter_name, voter_class, voter_ip, is_vpn, vpn_info) VALUES (?,?,?,?,?,?,?)',
+                  ('deputy_head_boy', deputy_vote, voter_name, voter_class, client_ip, 1 if is_vpn else 0, vpn_info_str))
+        c.execute('INSERT INTO voter_ips (voter_ip, voter_name, voter_class) VALUES (?,?,?)',
+                  (client_ip, voter_name, voter_class))
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True, 'vpn_flagged': is_vpn})
+    except Exception as e:
+        conn.close()
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/admin/login', methods=['GET', 'POST'])
+def admin_login():
+    admin_user, admin_pass = get_admin_creds()
+    if request.method == 'POST':
+        client_ip = get_client_ip()
+        if rate_limit(client_ip, limit=5, window=120):
+            flash('Too many login attempts. Try again later.', 'error')
+            return render_template('admin_login.html')
+
+        username = sanitise_input(request.form.get('username', ''))
+        password = request.form.get('password', '')
+
+        if not username or not password:
+            flash('Username and password are required', 'error')
+            return render_template('admin_login.html')
+
+        if username == admin_user and check_password_hash(admin_pass, password):
+            session['admin_logged_in'] = True
+            session.permanent = True
+            return redirect(url_for('admin_dashboard'))
+        flash('Invalid credentials', 'error')
+    return render_template('admin_login.html')
+
+@app.route('/admin/change_credentials', methods=['POST'])
+@login_required
+def change_credentials():
+    current_username = sanitise_input(request.form.get('current_username', ''))
+    current_password = request.form.get('current_password', '')
+    new_username = sanitise_input(request.form.get('new_username', ''))
+    new_password = request.form.get('new_password', '')
+    confirm_password = request.form.get('confirm_password', '')
+
+    if len(new_username) < 3:
+        flash('Username must be at least 3 characters', 'error')
+        return redirect(url_for('admin_dashboard'))
+    if len(new_password) < 6:
+        flash('Password must be at least 6 characters', 'error')
+        return redirect(url_for('admin_dashboard'))
+
+    admin_user, admin_pass = get_admin_creds()
+
+    if current_username != admin_user or not check_password_hash(admin_pass, current_password):
+        flash('Current credentials are incorrect', 'error')
+        return redirect(url_for('admin_dashboard'))
+
+    if not new_username or not new_password:
+        flash('New username and password are required', 'error')
+        return redirect(url_for('admin_dashboard'))
+
+    if new_password != confirm_password:
+        flash('New passwords do not match', 'error')
+        return redirect(url_for('admin_dashboard'))
+
+    conn = get_db()
+    conn.execute('UPDATE settings SET value=? WHERE key="admin_username"', (new_username,))
+    conn.execute('UPDATE settings SET value=? WHERE key="admin_password"', (generate_password_hash(new_password),))
+    conn.commit()
+    conn.close()
+    flash('Credentials updated successfully. Please login again.', 'success')
+    session.pop('admin_logged_in', None)
+    return redirect(url_for('admin_login'))
+
+@app.route('/admin/logout')
+def admin_logout():
+    session.pop('admin_logged_in', None)
+    return redirect(url_for('admin_login'))
+
+@app.route('/admin')
+@login_required
+def admin_dashboard():
+    conn = get_db()
+    house_captains = conn.execute('SELECT * FROM candidates WHERE category="house_captain" ORDER BY name').fetchall()
+    head_boys = conn.execute('SELECT * FROM candidates WHERE category="head_boy" ORDER BY name').fetchall()
+    deputy_head_boys = conn.execute('SELECT * FROM candidates WHERE category="deputy_head_boy" ORDER BY name').fetchall()
+
+    total_votes = conn.execute('SELECT COUNT(*) as cnt FROM votes').fetchone()['cnt']
+    unique_voters = conn.execute('SELECT COUNT(*) as cnt FROM voter_ips').fetchone()['cnt']
+    vpn_votes = conn.execute('SELECT COUNT(*) as cnt FROM votes WHERE is_vpn=1').fetchone()['cnt']
+
+    conn.close()
+    return render_template('admin_dashboard.html',
+                         house_captains=house_captains,
+                         head_boys=head_boys,
+                         deputy_head_boys=deputy_head_boys,
+                         total_votes=total_votes,
+                         unique_voters=unique_voters,
+                         vpn_votes=vpn_votes)
+
+@app.route('/admin/add_candidate', methods=['POST'])
+@login_required
+def add_candidate():
+    name = sanitise_input(request.form.get('name', ''))
+    category = request.form.get('category', '')
+    house = sanitise_input(request.form.get('house', ''))
+    file = request.files.get('image')
+
+    valid_categories = {'house_captain', 'head_boy', 'deputy_head_boy'}
+    if not name or category not in valid_categories:
+        flash('Valid name and category are required', 'error')
+        return redirect(url_for('admin_dashboard'))
+
+    if category == 'house_captain' and house not in ('Unity', 'Faith', 'Discipline', 'Tolerance', ''):
+        flash('Invalid house selection', 'error')
+        return redirect(url_for('admin_dashboard'))
+
+    filename = None
+    if file and file.filename:
+        if allowed_file(file.filename):
+            filename = secure_filename(f"{category}_{name}_{file.filename}")
+            file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
+        else:
+            flash('Invalid file type. Allowed: png, jpg, jpeg, gif, webp', 'error')
+            return redirect(url_for('admin_dashboard'))
+
+    conn = get_db()
+    if category == 'house_captain':
+        conn.execute('INSERT INTO candidates (category, name, image, house) VALUES (?,?,?,?)',
+                     (category, name, filename, house))
+    else:
+        conn.execute('INSERT INTO candidates (category, name, image) VALUES (?,?,?)',
+                     (category, name, filename))
+    conn.commit()
+    conn.close()
+    flash('Candidate added successfully', 'success')
+    return redirect(url_for('admin_dashboard'))
+
+@app.route('/admin/delete_candidate/<int:candidate_id>')
+@login_required
+def delete_candidate(candidate_id):
+    conn = get_db()
+    candidate = conn.execute('SELECT * FROM candidates WHERE id=?', (candidate_id,)).fetchone()
+    if candidate and candidate['image']:
+        img_path = os.path.join(app.config['UPLOAD_FOLDER'], candidate['image'])
+        if os.path.exists(img_path):
+            os.remove(img_path)
+    conn.execute('DELETE FROM candidates WHERE id=?', (candidate_id,))
+    conn.commit()
+    conn.close()
+    flash('Candidate deleted', 'success')
+    return redirect(url_for('admin_dashboard'))
+
+@app.route('/admin/delete_votes', methods=['POST'])
+@login_required
+def delete_votes():
+    vote_ids = request.form.getlist('vote_ids')
+    if vote_ids:
+        conn = get_db()
+        placeholders = ','.join('?' * len(vote_ids))
+        conn.execute(f'DELETE FROM votes WHERE id IN ({placeholders})', vote_ids)
+        conn.commit()
+        conn.close()
+        flash(f'Deleted {len(vote_ids)} vote(s)', 'success')
+    return redirect(url_for('admin_results'))
+
+@app.route('/admin/results')
+@login_required
+def admin_results():
+    conn = get_db()
+    categories = ['house_captain', 'head_boy', 'deputy_head_boy']
+    results = {}
+    for cat in categories:
+        rows = conn.execute('''
+            SELECT v.candidate_id, c.name, c.image, c.house, COUNT(*) as vote_count
+            FROM votes v JOIN candidates c ON v.candidate_id = c.id
+            WHERE v.category=? AND v.is_vpn=0
+            GROUP BY v.candidate_id
+            ORDER BY vote_count DESC
+        ''', (cat,)).fetchall()
+        results[cat] = rows
+
+    all_votes = conn.execute('''
+        SELECT v.*, c.name as candidate_name, c.house as candidate_house
+        FROM votes v JOIN candidates c ON v.candidate_id = c.id
+        ORDER BY v.created_at DESC
+    ''').fetchall()
+
+    conn.close()
+    return render_template('admin_results.html', results=results, all_votes=all_votes)
+
+@app.route('/uploads/<filename>')
+def uploaded_file(filename):
+    return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5000))
+    app.run(debug=False, host='0.0.0.0', port=port)

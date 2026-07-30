@@ -1,0 +1,6 @@
+voting.db
+.secret_key
+static/uploads/
+__pycache__/
+*.pyc
+.env

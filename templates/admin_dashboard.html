@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - APC Student Council 2026</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Poppins:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Poppins', 'Inter', sans-serif;
+            background: #0a0a1a;
+            color: #fff;
+            min-height: 100vh;
+            text-rendering: optimizeLegibility;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            line-height: 1.7;
+        }
+        .bg-animation {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            overflow: hidden; z-index: 0;
+        }
+        .bg-animation .orb {
+            position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.2;
+            animation: orbFloat 25s infinite ease-in-out;
+        }
+        @keyframes orbFloat {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(80px, -80px) scale(1.1); }
+            66% { transform: translate(-40px, 60px) scale(0.95); }
+        }
+        .bg-animation .orb:nth-child(1) { width: 500px; height: 500px; background: #6c2bd9; top: -200px; left: -200px; animation-delay: 0s; }
+        .bg-animation .orb:nth-child(2) { width: 400px; height: 400px; background: #00d4ff; bottom: -150px; right: -150px; animation-delay: -8s; }
+        .container { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 30px; }
+
+        .top-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 20px 30px;
+            background: rgba(255,255,255,0.03);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 20px;
+            margin-bottom: 30px;
+            transform: perspective(1200px) rotateX(1deg);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+        }
+        .top-bar h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.5em;
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            text-shadow: 0 0 40px rgba(108,43,217,0.3);
+        }
+        .top-bar h1 span { background: linear-gradient(135deg, #6c2bd9, #00d4ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .top-bar .links { display: flex; gap: 15px; align-items: center; }
+        .top-bar .links a {
+            padding: 10px 20px;
+            border-radius: 12px;
+            text-decoration: none;
+            font-size: 0.85em;
+            font-weight: 500;
+            transition: all 0.3s;
+            letter-spacing: 0.5px;
+        }
+        .top-bar .links .results-link { background: rgba(0,212,255,0.1); color: #00d4ff; border: 1px solid rgba(0,212,255,0.2); }
+        .top-bar .links .results-link:hover { background: rgba(0,212,255,0.2); transform: translateY(-2px); }
+        .top-bar .links .logout-link { background: rgba(239,68,68,0.1); color: #ef4444; border: 1px solid rgba(239,68,68,0.2); }
+        .top-bar .links .logout-link:hover { background: rgba(239,68,68,0.2); transform: translateY(-2px); }
+
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .stat-card {
+            background: rgba(255,255,255,0.03);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 18px;
+            padding: 25px;
+            text-align: center;
+            transform: perspective(800px) rotateX(2deg);
+            transition: all 0.4s;
+        }
+        .stat-card:hover { transform: perspective(800px) rotateX(0deg) translateY(-5px); }
+        .stat-card .num { font-size: 2.5em; font-weight: 800; font-family: 'Space Grotesk', monospace; }
+        .stat-card .label { color: rgba(255,255,255,0.4); font-size: 0.85em; margin-top: 5px; text-transform: uppercase; letter-spacing: 1px; font-weight: 400; }
+        .stat-card.purple .num { color: #a855f7; }
+        .stat-card.blue .num { color: #00d4ff; }
+        .stat-card.yellow .num { color: #eab308; }
+
+        .section {
+            background: rgba(255,255,255,0.02);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 20px;
+            padding: 25px;
+            margin-bottom: 25px;
+            backdrop-filter: blur(10px);
+            transform: perspective(1000px) rotateX(1deg);
+            box-shadow: 0 15px 50px rgba(0,0,0,0.3);
+        }
+        .section h2 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.4em;
+            font-weight: 700;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            letter-spacing: 0.5px;
+        }
+
+        .add-form {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            align-items: end;
+            padding: 20px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.05);
+            margin-bottom: 20px;
+        }
+        .add-form .field label {
+            display: block;
+            font-size: 0.7em;
+            color: rgba(255,255,255,0.4);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        .add-form .field input, .add-form .field select {
+            width: 100%;
+            padding: 12px 14px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            color: #fff;
+            font-size: 0.9em;
+            font-family: 'Poppins', sans-serif;
+            outline: none;
+            transition: all 0.3s;
+        }
+        .add-form .field select option { background: #1a1a2e; color: #fff; }
+        .add-form .field input:focus, .add-form .field select:focus { border-color: #6c2bd9; box-shadow: 0 0 20px rgba(108,43,217,0.15); }
+        .add-form .field input[type="file"] { padding: 8px; }
+        .add-form .btn-add {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #6c2bd9, #a855f7);
+            border: none;
+            border-radius: 12px;
+            color: #fff;
+            font-family: 'Poppins', sans-serif;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 0.9em;
+            letter-spacing: 0.5px;
+        }
+        .add-form .btn-add:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(108,43,217,0.4); }
+
+        .candidate-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 15px; }
+        .candidate-item {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 16px;
+            padding: 15px;
+            text-align: center;
+            position: relative;
+            transition: all 0.3s;
+            transform: perspective(600px) rotateY(0deg);
+        }
+        .candidate-item:hover { transform: perspective(600px) rotateY(3deg) translateY(-3px); border-color: rgba(108,43,217,0.3); }
+        .candidate-item .thumb {
+            width: 70px; height: 70px;
+            border-radius: 50%;
+            margin: 0 auto 10px;
+            overflow: hidden;
+            background: rgba(108,43,217,0.2);
+            border: 2px solid rgba(255,255,255,0.05);
+        }
+        .candidate-item .thumb img { width: 100%; height: 100%; object-fit: cover; }
+        .candidate-item .cname { font-weight: 600; font-size: 0.9em; }
+        .candidate-item .chouse { color: rgba(255,255,255,0.3); font-size: 0.75em; }
+        .candidate-item .delete-link {
+            position: absolute; top: 8px; right: 8px;
+            width: 28px; height: 28px;
+            background: rgba(239,68,68,0.2);
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            color: #ef4444; text-decoration: none; font-size: 0.9em;
+            transition: all 0.3s;
+        }
+        .candidate-item .delete-link:hover { background: rgba(239,68,68,0.4); transform: scale(1.1); }
+
+        .flash {
+            padding: 14px 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+            font-weight: 500;
+        }
+        .flash.success { background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); color: #22c55e; }
+        .flash.error { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: #ef4444; }
+
+        .creds-form {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            align-items: end;
+            padding: 20px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .creds-form .field label {
+            display: block;
+            font-size: 0.7em;
+            color: rgba(255,255,255,0.4);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        .creds-form .field input {
+            width: 100%;
+            padding: 12px 14px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            color: #fff;
+            font-size: 0.9em;
+            font-family: 'Poppins', sans-serif;
+            outline: none;
+            transition: all 0.3s;
+        }
+        .creds-form .field input:focus { border-color: #eab308; box-shadow: 0 0 20px rgba(234,179,8,0.15); }
+        .creds-form .btn-save {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #eab308, #f59e0b);
+            border: none;
+            border-radius: 12px;
+            color: #000;
+            font-family: 'Poppins', sans-serif;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 0.9em;
+            letter-spacing: 0.5px;
+        }
+        .creds-form .btn-save:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(234,179,8,0.4); }
+
+        @media (max-width: 768px) {
+            .top-bar { flex-direction: column; gap: 15px; text-align: center; }
+            .add-form { grid-template-columns: 1fr; }
+            .creds-form { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-animation">
+        <div class="orb"></div>
+        <div class="orb"></div>
+    </div>
+
+    <div class="container">
+        <div class="top-bar">
+            <h1>Admin <span>Dashboard</span></h1>
+            <div class="links">
+                <a href="{{ url_for('admin_results') }}" class="results-link">View Results</a>
+                <a href="{{ url_for('admin_logout') }}" class="logout-link">Logout</a>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+        {% endif %}
+        {% endwith %}
+
+        <div class="stats">
+            <div class="stat-card purple">
+                <div class="num">{{ total_votes }}</div>
+                <div class="label">Total Votes Cast</div>
+            </div>
+            <div class="stat-card blue">
+                <div class="num">{{ unique_voters }}</div>
+                <div class="label">Unique Voters</div>
+            </div>
+            <div class="stat-card yellow">
+                <div class="num">{{ vpn_votes }}</div>
+                <div class="label">VPN Flagged</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>&#128274; Change Admin Credentials</h2>
+            <form method="POST" action="{{ url_for('change_credentials') }}" class="creds-form">
+                <div class="field">
+                    <label>Current Username</label>
+                    <input type="text" name="current_username" placeholder="Current username" required>
+                </div>
+                <div class="field">
+                    <label>Current Password</label>
+                    <input type="password" name="current_password" placeholder="Current password" required>
+                </div>
+                <div class="field">
+                    <label>New Username</label>
+                    <input type="text" name="new_username" placeholder="New username" required>
+                </div>
+                <div class="field">
+                    <label>New Password</label>
+                    <input type="password" name="new_password" placeholder="New password" required>
+                </div>
+                <div class="field">
+                    <label>Confirm Password</label>
+                    <input type="password" name="confirm_password" placeholder="Confirm new password" required>
+                </div>
+                <button type="submit" class="btn-save">Update Credentials</button>
+            </form>
+        </div>
+
+        <div class="section">
+            <h2>&#43; Add New Candidate</h2>
+            <form method="POST" action="{{ url_for('add_candidate') }}" enctype="multipart/form-data" class="add-form">
+                <div class="field">
+                    <label>Name</label>
+                    <input type="text" name="name" placeholder="Candidate name" required>
+                </div>
+                <div class="field">
+                    <label>Category</label>
+                    <select name="category" required>
+                        <option value="house_captain">House Captain</option>
+                        <option value="head_boy">Head Boy</option>
+                        <option value="deputy_head_boy">Deputy Head Boy</option>
+                    </select>
+                </div>
+                <div class="field" id="houseField">
+                    <label>House</label>
+                    <select name="house">
+                        <option value="">-- Select House --</option>
+                        <option value="Unity">Unity</option>
+                        <option value="Faith">Faith</option>
+                        <option value="Discipline">Discipline</option>
+                        <option value="Tolerance">Tolerance</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Photo</label>
+                    <input type="file" name="image" accept="image/*">
+                </div>
+                <button type="submit" class="btn-add">Add Candidate</button>
+            </form>
+        </div>
+
+        <div class="section">
+            <h2>&#9813; House Captains</h2>
+            <div class="candidate-list">
+                {% for c in house_captains %}
+                <div class="candidate-item">
+                    <a href="{{ url_for('delete_candidate', candidate_id=c.id) }}" class="delete-link" onclick="return confirm('Delete this candidate?')">&#10005;</a>
+                    <div class="thumb">
+                        {% if c.image %}
+                        <img src="{{ url_for('uploaded_file', filename=c.image) }}" alt="{{ c.name }}">
+                        {% else %}
+                        <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.2);font-size:28px;">&#128100;</div>
+                        {% endif %}
+                    </div>
+                    <div class="cname">{{ c.name }}</div>
+                    {% if c.house %}<div class="chouse">{{ c.house }}</div>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>&#9818; Head Boy</h2>
+            <div class="candidate-list">
+                {% for c in head_boys %}
+                <div class="candidate-item">
+                    <a href="{{ url_for('delete_candidate', candidate_id=c.id) }}" class="delete-link" onclick="return confirm('Delete this candidate?')">&#10005;</a>
+                    <div class="thumb">
+                        {% if c.image %}
+                        <img src="{{ url_for('uploaded_file', filename=c.image) }}" alt="{{ c.name }}">
+                        {% else %}
+                        <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.2);font-size:28px;">&#128100;</div>
+                        {% endif %}
+                    </div>
+                    <div class="cname">{{ c.name }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>&#9819; Deputy Head Boy</h2>
+            <div class="candidate-list">
+                {% for c in deputy_head_boys %}
+                <div class="candidate-item">
+                    <a href="{{ url_for('delete_candidate', candidate_id=c.id) }}" class="delete-link" onclick="return confirm('Delete this candidate?')">&#10005;</a>
+                    <div class="thumb">
+                        {% if c.image %}
+                        <img src="{{ url_for('uploaded_file', filename=c.image) }}" alt="{{ c.name }}">
+                        {% else %}
+                        <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.2);font-size:28px;">&#128100;</div>
+                        {% endif %}
+                    </div>
+                    <div class="cname">{{ c.name }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.querySelector('select[name="category"]').addEventListener('change', function() {
+            const houseField = document.getElementById('houseField');
+            houseField.style.display = this.value === 'house_captain' ? 'block' : 'none';
+        });
+        document.getElementById('houseField').style.display = 'block';
+    </script>
+</body>
+</html>
