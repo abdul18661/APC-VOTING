@@ -3,4 +3,4 @@ Werkzeug==3.0.1
 Pillow==10.2.0
 requests==2.31.0
 gunicorn==21.2.0
-psycopg2-binary==2.9.9
+pg8000==1.31.3

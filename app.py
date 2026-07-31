@@ -32,11 +32,19 @@ USE_PG = 'postgres' in DATABASE_URL
 
 def get_db():
     if USE_PG:
-        import psycopg2
-        import psycopg2.extras
-        sslmode = '?sslmode=require' if 'sslmode' not in DATABASE_URL else ''
-        url = DATABASE_URL + sslmode if '?' not in DATABASE_URL else DATABASE_URL
-        conn = psycopg2.connect(url)
+        import pg8000
+        import ssl
+        from urllib.parse import urlparse
+        u = urlparse(DATABASE_URL)
+        ctx = ssl.create_default_context()
+        conn = pg8000.connect(
+            user=u.username,
+            password=u.password,
+            host=u.hostname,
+            port=u.port or 5432,
+            database=u.path[1:],
+            ssl_context=ctx
+        )
         conn.autocommit = False
         return conn
     conn = sqlite3.connect('voting.db')
@@ -57,7 +65,6 @@ def query(conn, sql, params=None):
 def fetchone(conn, sql, params=None):
     c = query(conn, sql, params)
     if USE_PG:
-        import psycopg2.extras
         cols = [d[0] for d in c.description] if c.description else []
         row = c.fetchone()
         if row:
@@ -68,7 +75,6 @@ def fetchone(conn, sql, params=None):
 def fetchall(conn, sql, params=None):
     c = query(conn, sql, params)
     if USE_PG:
-        import psycopg2.extras
         cols = [d[0] for d in c.description] if c.description else []
         return [dict(zip(cols, r)) for r in c.fetchall()]
     return c.fetchall()
