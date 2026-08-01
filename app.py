@@ -9,9 +9,10 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import timedelta
 
 app = Flask(__name__)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SECRET_KEY = os.environ.get('SECRET_KEY')
 if not SECRET_KEY:
-    key_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.secret_key')
+    key_path = os.path.join(BASE_DIR, '.secret_key')
     if os.path.exists(key_path):
         with open(key_path) as f:
             SECRET_KEY = f.read().strip()
@@ -21,7 +22,7 @@ if not SECRET_KEY:
             f.write(SECRET_KEY)
 app.secret_key = SECRET_KEY
 
-app.config['UPLOAD_FOLDER'] = 'static/uploads'
+app.config['UPLOAD_FOLDER'] = os.path.join(BASE_DIR, 'static/uploads')
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=1)
 app.config['SESSION_COOKIE_HTTPONLY'] = True
@@ -50,7 +51,7 @@ def get_db():
         )
         conn.autocommit = False
         return conn
-    conn = sqlite3.connect('voting.db')
+    conn = sqlite3.connect(os.path.join(BASE_DIR, 'voting.db'))
     conn.row_factory = sqlite3.Row
     conn.execute('PRAGMA journal_mode=WAL')
     conn.execute('PRAGMA foreign_keys=ON')
