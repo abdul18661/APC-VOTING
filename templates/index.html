@@ -978,8 +978,9 @@
                             <label class="candidate-card" data-id="{{ c.id }}">
                                 <input type="radio" name="house_vote" value="{{ c.id }}" class="radio-input" required>
                                 <div class="img-wrap">
-                                    {% if c.image %}
-                                    <img src="{{ url_for('uploaded_file', filename=c.image) }}" alt="{{ c.name }}">
+                                    {% set photo = cand_photo_url(c) %}
+                                    {% if photo %}
+                                    <img src="{{ photo }}" alt="{{ c.name }}">
                                     {% else %}
                                     <div class="no-img">&#128100;</div>
                                     {% endif %}
@@ -1000,8 +1001,9 @@
                             <label class="candidate-card" data-id="{{ c.id }}">
                                 <input type="radio" name="house_vote" value="{{ c.id }}" class="radio-input" required>
                                 <div class="img-wrap">
-                                    {% if c.image %}
-                                    <img src="{{ url_for('uploaded_file', filename=c.image) }}" alt="{{ c.name }}">
+                                    {% set photo = cand_photo_url(c) %}
+                                    {% if photo %}
+                                    <img src="{{ photo }}" alt="{{ c.name }}">
                                     {% else %}
                                     <div class="no-img">&#128100;</div>
                                     {% endif %}
@@ -1028,8 +1030,9 @@
                         <label class="candidate-card" data-id="{{ c.id }}">
                             <input type="radio" name="head_vote" value="{{ c.id }}" class="radio-input" required>
                             <div class="img-wrap">
-                                {% if c.image %}
-                                <img src="{{ url_for('uploaded_file', filename=c.image) }}" alt="{{ c.name }}">
+                                {% set photo = cand_photo_url(c) %}
+                                {% if photo %}
+                                <img src="{{ photo }}" alt="{{ c.name }}">
                                 {% else %}
                                 <div class="no-img">&#128100;</div>
                                 {% endif %}
@@ -1053,8 +1056,9 @@
                         <label class="candidate-card" data-id="{{ c.id }}">
                             <input type="radio" name="deputy_vote" value="{{ c.id }}" class="radio-input" required>
                             <div class="img-wrap">
-                                {% if c.image %}
-                                <img src="{{ url_for('uploaded_file', filename=c.image) }}" alt="{{ c.name }}">
+                                {% set photo = cand_photo_url(c) %}
+                                {% if photo %}
+                                <img src="{{ photo }}" alt="{{ c.name }}">
                                 {% else %}
                                 <div class="no-img">&#128100;</div>
                                 {% endif %}

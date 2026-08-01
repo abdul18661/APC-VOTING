@@ -1,5 +1,7 @@
-import os, re, sqlite3, requests, secrets
+import os, re, sqlite3, requests, secrets, base64
+from io import BytesIO
 from functools import wraps
+from PIL import Image, ImageOps
 from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_from_directory
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -87,6 +89,8 @@ def init_db():
             category TEXT NOT NULL,
             name TEXT NOT NULL,
             image TEXT,
+            image_data TEXT,
+            image_type TEXT,
             house TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )''',
@@ -117,6 +121,11 @@ def init_db():
         if USE_PG:
             d = d.replace('INTEGER PRIMARY KEY AUTOINCREMENT', 'SERIAL PRIMARY KEY').replace('DATETIME', 'TIMESTAMP')
         query(conn, d)
+    for col in ('image_data TEXT', 'image_type TEXT'):
+        try:
+            query(conn, f"ALTER TABLE candidates ADD COLUMN {col}")
+        except Exception:
+            pass
     conn.commit()
 
     row = fetchone(conn, "SELECT key FROM settings WHERE key='admin_username'")
@@ -157,6 +166,39 @@ def rate_limit(ip, limit=3, window=60):
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def process_image(file_storage):
+    raw = file_storage.read()
+    if not raw:
+        return None, None
+    try:
+        img = Image.open(BytesIO(raw))
+        img = ImageOps.exif_transpose(img)
+        if img.mode in ('RGBA', 'LA', 'P'):
+            rgba = img.convert('RGBA')
+            bg = Image.new('RGB', rgba.size, (255, 255, 255))
+            bg.paste(rgba, mask=rgba.split()[-1])
+            img = bg
+        else:
+            img = img.convert('RGB')
+        img.thumbnail((512, 512), Image.LANCZOS)
+        buf = BytesIO()
+        img.save(buf, format='JPEG', quality=82, optimize=True)
+        return buf.getvalue(), 'image/jpeg'
+    except Exception:
+        return None, None
+
+def cand_photo_url(candidate):
+    if candidate is None:
+        return None
+    keys = candidate.keys() if hasattr(candidate, 'keys') else {}
+    if 'image_data' in keys and candidate['image_data']:
+        return url_for('candidate_image', candidate_id=candidate['id'])
+    if 'image' in keys and candidate['image']:
+        return url_for('uploaded_file', filename=candidate['image'])
+    return None
+
+app.jinja_env.globals['cand_photo_url'] = cand_photo_url
 
 def login_required(f):
     @wraps(f)
@@ -338,20 +380,27 @@ def add_candidate():
         flash('Invalid house selection', 'error')
         return redirect(url_for('admin_dashboard'))
     filename = None
+    image_data = None
+    image_type = None
     if file and file.filename:
         if allowed_file(file.filename):
             filename = secure_filename(f"{category}_{name}_{file.filename}")
+            processed, mime = process_image(file)
+            file.stream.seek(0)
             file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
+            if processed:
+                image_data = base64.b64encode(processed).decode('ascii')
+                image_type = mime
         else:
             flash('Invalid file type. Allowed: png, jpg, jpeg, gif, webp', 'error')
             return redirect(url_for('admin_dashboard'))
     conn = get_db()
     if category == 'house_captain':
-        query(conn, "INSERT INTO candidates (category, name, image, house) VALUES (?,?,?,?)",
-              (category, name, filename, house))
+        query(conn, "INSERT INTO candidates (category, name, image, image_data, image_type, house) VALUES (?,?,?,?,?,?)",
+              (category, name, filename, image_data, image_type, house))
     else:
-        query(conn, "INSERT INTO candidates (category, name, image) VALUES (?,?,?)",
-              (category, name, filename))
+        query(conn, "INSERT INTO candidates (category, name, image, image_data, image_type) VALUES (?,?,?,?,?)",
+              (category, name, filename, image_data, image_type))
     conn.commit()
     conn.close()
     flash('Candidate added successfully', 'success')
@@ -406,6 +455,18 @@ def admin_results():
 @app.route('/uploads/<filename>')
 def uploaded_file(filename):
     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+
+@app.route('/candidate-image/<int:candidate_id>')
+def candidate_image(candidate_id):
+    conn = get_db()
+    row = fetchone(conn, "SELECT image_data, image_type FROM candidates WHERE id=?", (candidate_id,))
+    conn.close()
+    if not row or not row['image_data']:
+        return ('', 404)
+    data = base64.b64decode(row['image_data'])
+    resp = app.response_class(data, mimetype=row['image_type'] or 'image/jpeg')
+    resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    return resp
 
 @app.route('/keep-alive')
 def keep_alive():
