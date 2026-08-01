@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>Share Results - APC Student Council 2026</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Poppins', 'Inter', sans-serif;
+            background: #0a0a1a;
+            color: #fff;
+            min-height: 100vh;
+            text-rendering: optimizeLegibility;
+        }
+        .container { max-width: 900px; margin: 0 auto; padding: 18px 14px 40px; }
+
+        .top-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 14px 18px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 16px;
+            margin-bottom: 16px;
+        }
+        .top-bar h1 {
+            font-size: 1.1em;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+        .top-bar h1 span { color: #a855f7; }
+        .top-bar .links { display: flex; gap: 10px; align-items: center; }
+        .top-bar a {
+            padding: 9px 16px;
+            border-radius: 11px;
+            text-decoration: none;
+            font-size: 0.82em;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+        .top-bar .refresh-link { background: rgba(168,85,247,0.12); color: #a855f7; border: 1px solid rgba(168,85,247,0.25); }
+        .top-bar .back-link { background: rgba(0,212,255,0.1); color: #00d4ff; border: 1px solid rgba(0,212,255,0.2); }
+        .top-bar a:hover { transform: translateY(-2px); filter: brightness(1.2); }
+
+        .hint {
+            background: rgba(255,200,60,0.08);
+            border: 1px solid rgba(255,200,60,0.2);
+            border-radius: 14px;
+            padding: 14px 18px;
+            margin-bottom: 16px;
+            color: #ffc83c;
+            font-size: 0.88em;
+            line-height: 1.6;
+            text-align: center;
+        }
+
+        .card {
+            background: #0f0f24;
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 18px;
+            padding: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        .card img {
+            display: block;
+            width: 100%;
+            height: auto;
+            border-radius: 12px;
+        }
+
+        .actions {
+            display: flex; gap: 10px; margin-top: 16px;
+        }
+        .actions button, .actions a {
+            flex: 1;
+            text-align: center;
+            padding: 14px;
+            border-radius: 13px;
+            text-decoration: none;
+            font-size: 0.9em;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .actions .wa {
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            color: #fff;
+        }
+        .actions .share {
+            background: linear-gradient(135deg, #7c3aed, #3b82f6);
+            color: #fff;
+        }
+        .actions button:hover, .actions a:hover { transform: translateY(-2px); filter: brightness(1.1); }
+
+        .live-note {
+            text-align: center;
+            margin-top: 16px;
+            color: rgba(255,255,255,0.35);
+            font-size: 0.78em;
+            letter-spacing: 0.5px;
+        }
+        .live-note span { color: #22c55e; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="top-bar">
+            <h1>Share <span>Results</span></h1>
+            <div class="links">
+                <a href="{{ url_for('share_result_page') }}" class="refresh-link">&#10227; Refresh</a>
+                <a href="{{ url_for('admin_results') }}" class="back-link">&larr; Results</a>
+            </div>
+        </div>
+
+        <div class="hint">
+            &#128247; This result image is generated live. Press and hold (or right-click) the image to save it, then share it on WhatsApp, Instagram or anywhere.
+        </div>
+
+        <div class="card">
+            <img src="{{ url_for('share_result_image') }}" alt="Election Results" id="resultImg">
+        </div>
+
+        <div class="actions">
+            <a href="#" class="wa" id="shareWa">WhatsApp</a>
+            <button type="button" class="share" id="shareBtn">Share</button>
+        </div>
+
+        <div class="live-note"><span>&#9679;</span> Real-time &mdash; refreshed every time you open or refresh this page</div>
+    </div>
+
+    <script>
+        const img = document.getElementById('resultImg');
+
+        document.getElementById('shareBtn').addEventListener('click', async function() {
+            if (navigator.share && img.src) {
+                try {
+                    const blob = await (await fetch(img.src)).blob();
+                    const file = new File([blob], 'apc-results.png', { type: 'image/png' });
+                    await navigator.share({ files: [file], title: 'APC Student Council 2026 Results', text: 'APC Student Council 2026 - Election Results' });
+                } catch (e) {
+                    saveImage();
+                }
+            } else {
+                saveImage();
+            }
+        });
+
+        function saveImage() {
+            const a = document.createElement('a');
+            a.href = img.src;
+            a.download = 'apc-results.png';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        }
+
+        const wa = document.getElementById('shareWa');
+        wa.addEventListener('click', function(e) {
+            e.preventDefault();
+            const url = encodeURIComponent('APC Student Council 2026 - Election Results:\n' + window.location.origin + '/admin/share-result-image');
+            window.open('https://wa.me/?text=' + url, '_blank');
+        });
+    </script>
+</body>
+</html>

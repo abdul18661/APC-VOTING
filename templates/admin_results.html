@@ -67,6 +67,13 @@
             letter-spacing: 0.5px;
         }
         .top-bar a:hover { background: rgba(255,255,255,0.1); color: #fff; transform: translateY(-2px); }
+        .top-bar .share-link {
+            background: linear-gradient(135deg, rgba(34,197,94,0.15), rgba(22,163,74,0.15));
+            color: #4ade80;
+            border: 1px solid rgba(34,197,94,0.35);
+        }
+        .top-bar .share-link:hover { background: rgba(34,197,94,0.25); color: #fff; }
+        .top-bar .links { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 
         .results-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 25px; margin-bottom: 40px; }
         .result-card {
@@ -191,7 +198,10 @@
     <div class="container">
         <div class="top-bar">
             <h1>Election <span>Results</span></h1>
-            <a href="{{ url_for('admin_dashboard') }}">&larr; Back to Dashboard</a>
+            <div class="links">
+                <a href="{{ url_for('share_result_page') }}" target="_blank" class="share-link">&#128247; Share Result</a>
+                <a href="{{ url_for('admin_dashboard') }}">&larr; Back to Dashboard</a>
+            </div>
         </div>
 
         <div class="results-grid">

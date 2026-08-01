@@ -1,7 +1,8 @@
-import os, re, sqlite3, requests, secrets, base64
+import os, re, sqlite3, requests, secrets, base64, time
 from io import BytesIO
 from functools import wraps
-from PIL import Image, ImageOps
+from datetime import datetime, timedelta
+from PIL import Image, ImageOps, ImageDraw, ImageFont
 from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_from_directory
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -154,7 +155,7 @@ def sanitise_input(text):
 
 RATE_LIMIT_STORE = {}
 def rate_limit(ip, limit=3, window=60):
-    now = __import__('time').time()
+    now = time.time()
     if ip in RATE_LIMIT_STORE:
         RATE_LIMIT_STORE[ip] = [t for t in RATE_LIMIT_STORE[ip] if now - t < window]
         if len(RATE_LIMIT_STORE[ip]) >= limit:
@@ -200,6 +201,185 @@ def cand_photo_url(candidate):
 
 app.jinja_env.globals['cand_photo_url'] = cand_photo_url
 
+def _font(size, bold=False):
+    roots = []
+    sys_root = os.environ.get('SystemRoot') or 'C:/Windows'
+    roots.append(sys_root)
+    roots.append('C:/Windows')
+    candidates = []
+    for r in roots:
+        if r:
+            candidates.append(os.path.join(r, 'Fonts', 'arialbd.ttf' if bold else 'arial.ttf'))
+    candidates += [
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
+        '/usr/share/fonts/dejavu/DejaVuSans.ttf',
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                continue
+    try:
+        return ImageFont.load_default(size=size)
+    except Exception:
+        return ImageFont.load_default()
+
+def generate_result_image():
+    try:
+        conn = get_db()
+        categories = [
+            ('house_captain', 'House Captains'),
+            ('head_boy', 'Head Boy'),
+            ('deputy_head_boy', 'Deputy Head Boy'),
+        ]
+        sections = []
+        for cat_key, cat_label in categories:
+            rows = fetchall(conn, '''SELECT c.id, c.name, c.house, COUNT(v.id) as vote_count
+                FROM candidates c
+                LEFT JOIN votes v ON v.candidate_id = c.id AND v.category=? AND v.is_vpn=0
+                WHERE c.category=?
+                GROUP BY c.id, c.name, c.house
+                ORDER BY vote_count DESC, c.name ASC''', (cat_key, cat_key))
+            sections.append((cat_label, rows))
+        total_votes = fetchone(conn, "SELECT COUNT(*) as cnt FROM votes WHERE is_vpn=0")['cnt']
+        conn.close()
+    except Exception as e:
+        return None, str(e)
+
+    W = 900
+    M = 46
+    header_h = 235
+    section_title_h = 78
+    row_h = 86
+    section_gap = 36
+    footer_h = 120
+    content_w = W - M * 2
+
+    rows_count = sum(len(r) for _, r in sections)
+    height = header_h + footer_h
+    for i, (_, r) in enumerate(sections):
+        height += section_title_h + len(r) * row_h
+        if i < len(sections) - 1:
+            height += section_gap
+    height = max(height, 900)
+
+    img = Image.new('RGB', (W, height), (10, 10, 26))
+    draw = ImageDraw.Draw(img)
+
+    top_c = (10, 10, 26)
+    bottom_c = (28, 12, 48)
+    for y in range(height):
+        t = y / max(height - 1, 1)
+        col = tuple(int(top_c[i] + (bottom_c[i] - top_c[i]) * t) for i in range(3))
+        draw.line([(0, y), (W, y)], fill=col)
+
+    def truncate(text, max_chars):
+        text = str(text or '').strip()
+        if not text:
+            return ''
+        return text[:max_chars] + ('…' if len(text) > max_chars else '')
+
+    title_font = _font(52, bold=True)
+    badge_font = _font(21, bold=True)
+    sub_font = _font(23)
+    sec_font = _font(31, bold=True)
+    name_font = _font(28, bold=False)
+    votes_font = _font(34, bold=True)
+    small_font = _font(20)
+    tiny_font = _font(17)
+
+    y = 0
+    draw.ellipse([W - 150, -80, W + 60, 130], fill=(44, 20, 84))
+    draw.ellipse([-90, height - 160, 120, height + 60], fill=(44, 20, 84))
+
+    y = 54
+    draw.rounded_rectangle([M, y, M + 34, y + 10], radius=5, fill=(139, 92, 246))
+    draw.text((M + 46, y - 6), 'APC COLLEGE  •  JHELUM', font=badge_font, fill=(167, 139, 250))
+    y += 40
+
+    draw.text((M, y), 'Student Council 2026', font=title_font, fill=(255, 255, 255))
+    y += 66
+
+    draw.text((M, y), 'Election Results', font=_font(30, bold=True), fill=(167, 139, 250))
+    draw.text((W - M, y), f'{total_votes} total votes', font=small_font, fill=(255, 255, 255), anchor='ra')
+    y += 52
+
+    draw.rounded_rectangle([M, y, W - M, y + 4], radius=2, fill=(139, 92, 246))
+    y += 30
+
+    cat_colors = {
+        'House Captains': ((139, 92, 246), (124, 58, 237)),
+        'Head Boy': ((0, 212, 255), (37, 99, 235)),
+        'Deputy Head Boy': ((255, 77, 149), (219, 39, 119)),
+    }
+
+    def draw_section(label, rows):
+        nonlocal y
+        accent, bar_col = cat_colors.get(label, ((139, 92, 246), (124, 58, 237)))
+        draw.rounded_rectangle([M, y + 6, M + 14, y + 6 + 14], radius=4, fill=accent)
+        draw.text((M + 28, y), truncate(label, 26).upper(), font=sec_font, fill=(255, 255, 255))
+        cat_total = sum(int(r['vote_count']) for r in rows)
+        draw.text((W - M, y + 8), f'{cat_total} votes', font=tiny_font, fill=(255, 255, 255), anchor='ra')
+        y += section_title_h
+
+        if not rows:
+            draw.text((M, y + 6), 'No candidates yet', font=small_font, fill=(255, 255, 255))
+            y += row_h
+            return
+
+        max_votes = max(int(r['vote_count']) for r in rows) if rows else 0
+        for i, r in enumerate(rows):
+            name = truncate(r['name'], 38)
+            count = int(r['vote_count'])
+            is_winner = i == 0 and count > 0
+            row_top = y
+
+            if is_winner:
+                draw.rounded_rectangle([M - 12, y + 12, M - 4, y + 54], radius=3, fill=(255, 200, 60))
+                rank_mark = '★  '
+            else:
+                rank_mark = ''
+
+            name_color = (255, 214, 102) if is_winner else (255, 255, 255)
+            draw.text((M, y + 4), rank_mark + name, font=name_font, fill=name_color)
+
+            draw.text((W - M, y + 4), str(count), font=votes_font, fill=accent if not is_winner else (255, 214, 102), anchor='ra')
+
+            if is_winner:
+                draw.text((W - M, y + 46), 'WINNER', font=tiny_font, fill=(255, 214, 102), anchor='ra')
+            else:
+                draw.text((W - M, y + 46), 'votes', font=tiny_font, fill=(255, 255, 255), anchor='ra')
+
+            if r['house']:
+                draw.text((M, y + 48), f'House: {truncate(r["house"], 30)}', font=tiny_font, fill=(255, 255, 255))
+
+            if max_votes > 0:
+                bar_w = int(content_w * count / max_votes)
+                if count > 0 and bar_w < 8:
+                    bar_w = 8
+                draw.rounded_rectangle([M, y + 70, M + bar_w, y + 76], radius=3, fill=bar_col if not is_winner else (255, 200, 60))
+
+            y += row_h
+            draw.line([(M, y - 8), (W - M, y - 8)], fill=(255, 255, 255))
+
+    for i, (label, rows) in enumerate(sections):
+        draw_section(label, rows)
+        if i < len(sections) - 1:
+            y += section_gap
+
+    y += 20
+    draw.rounded_rectangle([M, y, W - M, y + 4], radius=2, fill=(139, 92, 246))
+    y += 22
+    draw.text((M, y), 'Results update in real time', font=small_font, fill=(139, 92, 246))
+    draw.text((W - M, y), 'APC Student Council 2026', font=small_font, fill=(255, 255, 255), anchor='ra')
+    y += 34
+    draw.text((M, y), 'Generated: ' + datetime.now().strftime('%d %b %Y  %I:%M %p'), font=tiny_font, fill=(255, 255, 255))
+
+    return img, None
+
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -213,14 +393,33 @@ def get_client_ip():
         return request.headers.get('X-Forwarded-For').split(',')[0].strip()
     return request.remote_addr
 
+VPN_CACHE = {}
+VPN_CACHE_TTL = 60 * 60 * 24
+VPN_COOLDOWN_UNTIL = 0.0
+
 def check_vpn(ip):
+    global VPN_COOLDOWN_UNTIL
+    now = time.time()
+    cached = VPN_CACHE.get(ip)
+    if cached and now - cached[0] < VPN_CACHE_TTL:
+        return cached[1], cached[2]
+    if now < VPN_COOLDOWN_UNTIL:
+        return False, None
     try:
-        resp = requests.get(f'http://ip-api.com/json/{ip}?fields=status,proxy,hosting,query,isp,org,country,regionName,city', timeout=5)
+        resp = requests.get(
+            f'http://ip-api.com/json/{ip}?fields=status,proxy,hosting,query,isp,org,country,regionName,city',
+            timeout=3
+        )
         data = resp.json()
         if data.get('status') == 'success':
-            return (data.get('proxy', False) or data.get('hosting', False)), data
+            is_vpn = bool(data.get('proxy', False) or data.get('hosting', False))
+            VPN_CACHE[ip] = (now, is_vpn, data)
+            return is_vpn, data
+        if resp.status_code == 429 or data.get('status') == 'fail':
+            VPN_COOLDOWN_UNTIL = now + 10
         return False, None
-    except:
+    except Exception:
+        VPN_COOLDOWN_UNTIL = now + 5
         return False, None
 
 def add_security_headers(response):
@@ -444,13 +643,30 @@ def admin_results():
         rows = fetchall(conn, '''SELECT v.candidate_id, c.name, c.image, c.house, COUNT(*) as vote_count
             FROM votes v JOIN candidates c ON v.candidate_id = c.id
             WHERE v.category=? AND v.is_vpn=0
-            GROUP BY v.candidate_id ORDER BY vote_count DESC''', (cat,))
+            GROUP BY v.candidate_id, c.name, c.image, c.house ORDER BY vote_count DESC''', (cat,))
         results[cat] = rows
     all_votes = fetchall(conn, '''SELECT v.*, c.name as candidate_name, c.house as candidate_house
         FROM votes v JOIN candidates c ON v.candidate_id = c.id
         ORDER BY v.created_at DESC''')
     conn.close()
     return render_template('admin_results.html', results=results, all_votes=all_votes)
+
+@app.route('/admin/share-result-image')
+@login_required
+def share_result_image():
+    img, err = generate_result_image()
+    if err or img is None:
+        return 'Failed to generate result image', 500
+    buf = BytesIO()
+    img.save(buf, format='PNG')
+    resp = app.response_class(buf.getvalue(), mimetype='image/png')
+    resp.headers['Content-Disposition'] = 'inline'
+    return resp
+
+@app.route('/admin/share-result')
+@login_required
+def share_result_page():
+    return render_template('share_result.html')
 
 @app.route('/uploads/<filename>')
 def uploaded_file(filename):
